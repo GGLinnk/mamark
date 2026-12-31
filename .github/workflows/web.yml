@@ -7,6 +7,10 @@ on:
         description: 'Also check the site of the web archive below its path, and keep it for GitHub Pages.'
         type: boolean
         default: false
+    outputs:
+      pages_artifact:
+        description: 'Name of the artifact holding the site for GitHub Pages, when one is kept.'
+        value: ${{ jobs.web.outputs.pages_artifact }}
 
 permissions:
   contents: read
@@ -16,6 +20,8 @@ jobs:
     name: Build and test
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      pages_artifact: ${{ steps.pages_artifact.outputs.name }}
     strategy:
       matrix:
         # The browsers of the image and the test package share one version.
@@ -103,7 +109,13 @@ jobs:
             typescript/apps/mamark/test-results/
             typescript/apps/mamark/playwright-report/
           retention-days: 7
+      # A run keeps the artifacts of its earlier attempts, and a deployment accepts one of a name only.
+      - name: Name the site of this attempt
+        id: pages_artifact
+        if: inputs.pages_site
+        run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
         if: inputs.pages_site
         with:
+          name: ${{ steps.pages_artifact.outputs.name }}
           path: _site/mamark-web

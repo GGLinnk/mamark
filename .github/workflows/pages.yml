@@ -37,3 +37,5 @@ jobs:
       - name: Deploy the checked site
         id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ needs.build.outputs.pages_artifact }}
