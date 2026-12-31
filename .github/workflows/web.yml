@@ -2,6 +2,11 @@ name: Web application
 
 on:
   workflow_call:
+    inputs:
+      pages_site:
+        description: 'Also check the site of the web archive below its path, and keep it for GitHub Pages.'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -77,3 +82,28 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+      # The published site is the one of the web archive, licence included.
+      - name: Stage the site for GitHub Pages
+        if: inputs.pages_site
+        run: |
+          unzip -q "$RUNNER_TEMP/mamark-release-assets/mamark-web.zip" -d _site
+          cmp LICENSE _site/mamark-web/LICENSE
+        working-directory: .
+      - name: Check the staged site below its path
+        id: pages_check
+        if: inputs.pages_site
+        run: MAMARK_SITE="$GITHUB_WORKSPACE/_site/mamark-web" bun run test:e2e tests/pages
+        env:
+          HOME: /root
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.pages_check.outcome == 'failure'
+        with:
+          name: mamark-pages-test-results
+          path: |
+            typescript/apps/mamark/test-results/
+            typescript/apps/mamark/playwright-report/
+          retention-days: 7
+      - uses: actions/upload-pages-artifact@v5
+        if: inputs.pages_site
+        with:
+          path: _site/mamark-web

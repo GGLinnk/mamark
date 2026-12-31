@@ -1,0 +1,39 @@
+name: Publish the web application
+run-name: "Publish ${{ github.ref_name }} on GitHub Pages by @${{ github.actor }}"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A deployment under way ends before the next one starts.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # Building runs third-party code, so it happens in a job that can only read the repository.
+  build:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    name: Web application
+    uses: ./.github/workflows/web.yml
+    with:
+      pages_site: true
+
+  deploy:
+    needs: build
+    if: ${{ github.ref == 'refs/heads/main' }}
+    name: Deploy on GitHub Pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the checked site
+        id: deployment
+        uses: actions/deploy-pages@v5
