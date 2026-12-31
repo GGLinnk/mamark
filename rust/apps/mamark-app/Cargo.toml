@@ -1,0 +1,37 @@
+[package]
+name = "mamark-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Mamark native desktop and Android application"
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+# Apart from the binary `mamark-app`, whose debug file has the same name on Windows otherwise.
+name = "mamark_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64.workspace = true
+mamark-core.workspace = true
+mamark-request.workspace = true
+percent-encoding = "2"
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+thiserror.workspace = true
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+
+[dev-dependencies]
+image.workspace = true

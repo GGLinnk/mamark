@@ -1,0 +1,3 @@
+mod command_error;
+
+pub use command_error::CommandError;

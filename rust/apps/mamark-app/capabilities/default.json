@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-window",
+  "description": "Main application; native file access is restricted to a user-selected save destination.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

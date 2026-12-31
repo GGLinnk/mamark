@@ -1,0 +1,37 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Mamark",
+  "version": "0.3.0",
+  "identifier": "io.github.gglinnk.mamark",
+  "build": {
+    "beforeDevCommand": "bun run dev:native",
+    "beforeBuildCommand": "bun scripts/native_frontend.ts",
+    "beforeBundleCommand": { "script": "cargo xtask release prepare-bundle --root .", "cwd": "../../.." },
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../../../typescript/apps/mamark/dist"
+  },
+  "app": {
+    "windows": [{
+      "label": "main",
+      "title": "Mamark",
+      "width": 1220,
+      "height": 820,
+      "minWidth": 360,
+      "minHeight": 480,
+      "backgroundColor": "#0b1019"
+    }],
+    "security": {
+      "csp": "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; img-src 'self' asset: http://asset.localhost blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "shortDescription": "Local watermarking for sensitive document copies",
+    "category": "Utility",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.icns", "icons/icon.ico"],
+    "resources": { "../../../LICENSE": "LICENSE" },
+    "macOS": { "minimumSystemVersion": "12.0", "signingIdentity": "-" },
+    "android": { "minSdkVersion": 24 }
+  }
+}
