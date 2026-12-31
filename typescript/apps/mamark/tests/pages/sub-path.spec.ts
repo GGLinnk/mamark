@@ -47,19 +47,22 @@ test.describe('the site below the path of a GitHub Pages project', () => {
       const manifest = await page.evaluate(async () => {
         const address = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!.href;
         const content = await (await fetch(address)).json() as {
-          start_url: string; scope: string; icons: { src: string }[];
+          lang: string; start_url: string; scope: string; icons: { src: string }[];
         };
         const icons = await Promise.all(content.icons.map(async icon => {
           const response = await fetch(new URL(icon.src, address));
           return { path: new URL(response.url).pathname, ok: response.ok };
         }));
         return {
+          language: content.lang,
           path: new URL(address).pathname,
           start: new URL(content.start_url, address).pathname,
           scope: new URL(content.scope, address).pathname,
           icons,
         };
       });
+      // The name and the description of the manifest are written in French.
+      expect(manifest.language).toBe('fr');
       expect(manifest.path).toBe(`${PROJECT_PATH}manifest.webmanifest`);
       expect(manifest.start).toBe(PROJECT_PATH);
       expect(manifest.scope).toBe(PROJECT_PATH);
