@@ -1,0 +1,60 @@
+name: Native frontend
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: typescript/apps/mamark
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun
+      - name: Check native UI contracts
+        run: |
+          bun run test
+          bun test scripts/native_frontend.test.ts
+      - name: Restore exactly matching compiled frontend and icons
+        id: bundle
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            typescript/apps/mamark/dist
+            rust/apps/mamark-app/icons
+          # No restore prefix: a different input must never skip Vite.
+          key: native-ui-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('typescript/apps/mamark/src/**', '!typescript/apps/mamark/src/lib/wasm/pkg/**', 'typescript/apps/mamark/public/**', 'typescript/apps/mamark/index.html', 'typescript/apps/mamark/vite.config.ts', 'typescript/apps/mamark/svelte.config.*', 'typescript/apps/mamark/tsconfig.json', 'typescript/apps/mamark/package.json', 'package.json', 'bun.lock', 'bunfig.toml', 'typescript/apps/mamark/bunfig.toml', 'typescript/apps/mamark/scripts/native_frontend.ts', 'typescript/apps/mamark/scripts/native_frontend/**', 'patches/**', '.github/workflows/native-assets.yml', '.github/actions/setup-bun/action.yml') }}
+      - name: Build native UI and platform icons once
+        if: steps.bundle.outputs.cache-hit != 'true'
+        run: |
+          bun run build:native
+          bun run icons
+      - name: Record the exact asset set for all native consumers
+        run: bun scripts/native_frontend.ts record
+      - uses: actions/cache/save@v4
+        if: steps.bundle.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        with:
+          path: |
+            typescript/apps/mamark/dist
+            rust/apps/mamark-app/icons
+          key: ${{ steps.bundle.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mamark-native-assets
+          path: |
+            typescript/apps/mamark/dist/
+            rust/apps/mamark-app/icons/
+            typescript/apps/mamark/native-assets.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Record reuse
+        env:
+          CACHE_HIT: ${{ steps.bundle.outputs.cache-hit }}
+        run: echo "Native UI cache hit = $CACHE_HIT. One verified bundle is shared by desktop, Android and iOS." >> "$GITHUB_STEP_SUMMARY"

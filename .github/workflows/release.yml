@@ -1,0 +1,113 @@
+name: Release
+run-name: "Release from validated build ${{ inputs.source_run_id }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: 'ID of a successful Validate and package run. Reuses its files without rebuilding.'
+        type: string
+        required: true
+  workflow_call:
+    inputs:
+      source_run_id:
+        type: string
+        required: true
+      validation_results:
+        description: 'Complete needs results from the validation caller; not a manual override.'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: mamark-release-${{ inputs.source_run_id }}
+  cancel-in-progress: false
+
+jobs:
+  # Compiling runs third-party code, so it happens in a job that can only read the repository.
+  tool:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    name: Build the release tool
+    runs-on: ubuntu-24.04
+    # Long enough to compile the release tool without a cache.
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.built.outputs.artifact }}
+      commit: ${{ steps.built.outputs.commit }}
+      sha256: ${{ steps.built.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/rust-cache
+        with:
+          family: release
+      - run: cargo build --locked -p xtask
+      - name: Record what was built
+        id: built
+        run: |
+          {
+            echo "artifact=mamark-publication-tool-$GITHUB_RUN_ATTEMPT"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "sha256=$(sha256sum target/debug/xtask | cut -d ' ' -f 1)"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.built.outputs.artifact }}
+          path: target/debug/xtask
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: tool
+    name: Publish existing distributions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.tool.outputs.artifact }}
+          path: release-tool
+      - name: Check that the tool is the one this run built from this commit
+        env:
+          BUILT_COMMIT: ${{ needs.tool.outputs.commit }}
+          BUILT_SHA256: ${{ needs.tool.outputs.sha256 }}
+        run: |
+          test "$BUILT_COMMIT" = "$GITHUB_SHA"
+          echo "$BUILT_SHA256  release-tool/xtask" | sha256sum --check --strict
+          chmod +x release-tool/xtask
+      - name: Verify the source run and select only its distribution files
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          VALIDATION_RESULTS: ${{ inputs.validation_results }}
+        run: >-
+          release-tool/xtask release source
+          --run-id "$SOURCE_RUN_ID"
+          --results "$VALIDATION_RESULTS"
+          --output "$RUNNER_TEMP/release-source.json"
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.run_id }}
+          artifact-ids: ${{ steps.source.outputs.artifact_ids }}
+          path: release-input
+          merge-multiple: false
+      - name: Publish the original binaries and their exact source commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          release-tool/xtask release publish
+          --artifacts release-input
+          --output "$RUNNER_TEMP/mamark-release"
+          --source-run "$RUNNER_TEMP/release-source.json"

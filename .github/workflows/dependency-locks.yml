@@ -1,0 +1,47 @@
+name: Refresh dependency lockfiles
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mamark-dependency-lockfiles
+  cancel-in-progress: false
+
+jobs:
+  locks:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Resolve dependencies with their own package managers
+        run: |
+          cargo generate-lockfile
+          bun install --ignore-scripts
+          bun install --ignore-scripts --frozen-lockfile
+      # Nothing is committed: a person reviews the lockfiles, validates them and commits them.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mamark-dependency-lockfiles
+          path: |
+            Cargo.lock
+            bun.lock
+          if-no-files-found: error
+          retention-days: 7
+      - name: Record what changed
+        run: |
+          {
+            echo 'The artifact holds both lockfiles, resolved from this commit:'
+            git rev-parse HEAD
+            git diff --stat -- Cargo.lock bun.lock
+          } >> "$GITHUB_STEP_SUMMARY"

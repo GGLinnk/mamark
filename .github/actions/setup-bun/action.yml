@@ -1,0 +1,20 @@
+name: Set up project Bun dependencies
+description: Restore the package download cache and perform a frozen install with Bun.
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@v2
+      id: bun
+      with:
+        bun-version-file: package.json
+    - uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/mamark-bun-cache
+        key: bun-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.bun.outputs.bun-version }}-${{ hashFiles('bun.lock') }}
+        restore-keys: |
+          bun-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.bun.outputs.bun-version }}-
+    - name: Install the locked dependency graph
+      shell: bash
+      env:
+        BUN_INSTALL_CACHE_DIR: ${{ runner.temp }}/mamark-bun-cache
+      run: bun install --frozen-lockfile

@@ -1,0 +1,17 @@
+name: Cache Rust build family
+description: Keep dependency and workspace outputs separate by target family and toolchain.
+inputs:
+  family:
+    description: 'Compatibility boundary: sdk, web, desktop, android, ios or release.'
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: mamark-v2-${{ inputs.family }}
+        # rust-cache also keys on the host, compiler, environment and lockfiles.
+        # Cargo still checks source freshness; never skip compilation/tests on a hit.
+        cache-workspace-crates: true
+        cache-on-failure: false
+        save-if: ${{ github.ref == 'refs/heads/main' }}

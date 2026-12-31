@@ -1,0 +1,458 @@
+name: Validate and package
+run-name: "Manual ${{ inputs.suite }} / ${{ inputs.os }} by @${{ github.actor }}"
+
+# Keep this workflow and its run-number sequence: Android update codes use it.
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: 'Build and validate only this suite.'
+        type: choice
+        required: true
+        default: rust
+        options: [rust, web, desktop, android, ios, source, full]
+      os:
+        description: 'Runner for Rust or desktop.'
+        type: choice
+        required: true
+        default: ubuntu-24.04
+        options: [ubuntu-24.04, windows-latest, macos-latest]
+      android_acceptance:
+        description: 'Also test the Android APK in the emulator.'
+        type: boolean
+        default: false
+      publish_release:
+        description: 'Publish successful downloads through the shared Release workflow.'
+        type: boolean
+        default: true
+      confirm_full_matrix:
+        description: 'I approve building ALL platforms and running the Android emulator.'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    concurrency:
+      group: mamark-source-${{ github.ref }}-${{ inputs.suite }}-${{ inputs.os }}
+      cancel-in-progress: true
+    if: ${{ inputs.suite == 'source' || (inputs.suite == 'full' && inputs.confirm_full_matrix) }}
+    name: Source distribution
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git archive --format=tar --output=mamark-source.tar HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mamark-release-source
+          path: mamark-source.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  rust:
+    concurrency:
+      group: mamark-rust-${{ github.ref }}-${{ inputs.suite }}-${{ inputs.os }}-${{ matrix.os }}
+      cancel-in-progress: true
+    if: ${{ inputs.suite == 'rust' || (inputs.suite == 'full' && inputs.confirm_full_matrix) }}
+    name: Core, CLI and C SDK (${{ matrix.os }})
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.suite == 'full' && '["ubuntu-24.04","windows-latest","macos-latest"]' || format('["{0}"]', inputs.os)) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: ./.github/actions/rust-cache
+        with:
+          family: sdk
+      # The tooling tests create real keys with the JDK keytool.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: cargo fmt --all --check
+      # The application needs the native libraries of its platform: the desktop job covers it.
+      - run: cargo test --locked --workspace --exclude mamark-app --all-features
+      - run: cargo clippy --locked --workspace --exclude mamark-app --all-targets --all-features -- -D warnings
+      - name: Constants of the interface match the Rust ones
+        run: cargo xtask bindings --root . --check
+      - run: cargo build --locked --release -p mamark -p mamark-ffi
+      - name: CLI and foreign C ABI acceptance
+        run: cargo xtask smoke target/release/mamark${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: git diff --exit-code -- Cargo.lock
+      - name: Package CLI and SDK for download
+        run: cargo xtask release package sdk --root . --platform "${{ runner.os }}" --arch "${{ runner.arch }}" --output "${{ runner.temp }}/mamark-release-assets"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mamark-release-sdk-${{ runner.os }}-${{ runner.arch }}
+          path: ${{ runner.temp }}/mamark-release-assets/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  web:
+    concurrency:
+      group: mamark-web-${{ github.ref }}-${{ inputs.suite }}-${{ inputs.os }}
+      cancel-in-progress: true
+    if: ${{ inputs.suite == 'web' || (inputs.suite == 'full' && inputs.confirm_full_matrix) }}
+    name: Web app, PWA, WASM library and browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        # The browsers of the image and the test package share one version.
+        playwright: ['1.65.0']
+    container:
+      image: mcr.microsoft.com/playwright:v${{ matrix.playwright }}-noble
+      options: --ipc=host
+    defaults:
+      run:
+        shell: bash
+        working-directory: typescript/apps/mamark
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install container build prerequisites
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential pkg-config unzip
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+      - uses: ./.github/actions/rust-cache
+        with:
+          family: web
+      - uses: ./.github/actions/setup-bun
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@0.15.1
+          fallback: none
+      - run: cargo clippy --locked -p mamark-wasm --target wasm32-unknown-unknown --all-features -- -D warnings
+        working-directory: .
+      - run: bun run build:wasm
+      - run: bun run check
+      - run: bun run test
+      - run: bun run test:wasm
+      - run: bunx --no-install --bun vite build
+      - name: Check browser image and package agreement
+        run: bun -e 'if (require("@playwright/test/package.json").version !== Bun.env.PLAYWRIGHT_IMAGE) throw new Error("Playwright package must match CI image")'
+        env:
+          PLAYWRIGHT_IMAGE: ${{ matrix.playwright }}
+      - name: Real browser acceptance
+        run: bun run test:e2e
+        env:
+          HOME: /root
+      - name: Reject dependency changes in the mounted checkout
+        run: git -C "$GITHUB_WORKSPACE" -c safe.directory="$GITHUB_WORKSPACE" diff --exit-code -- Cargo.lock bun.lock
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mamark-browser-test-results
+          path: |
+            typescript/apps/mamark/test-results/
+            typescript/apps/mamark/playwright-report/
+          retention-days: 7
+      - name: Package web app and library for download
+        run: cargo xtask release package web --root . --output "$RUNNER_TEMP/mamark-release-assets"
+        working-directory: .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mamark-release-web
+          path: ${{ runner.temp }}/mamark-release-assets/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  native-assets:
+    concurrency:
+      group: mamark-native-assets-${{ github.ref }}-${{ inputs.suite }}-${{ inputs.os }}
+      cancel-in-progress: true
+    if: ${{ contains(fromJSON('["desktop","android","ios"]'), inputs.suite) || (inputs.suite == 'full' && inputs.confirm_full_matrix) }}
+    uses: ./.github/workflows/native-assets.yml
+
+  desktop:
+    concurrency:
+      group: mamark-desktop-${{ github.ref }}-${{ inputs.suite }}-${{ inputs.os }}-${{ matrix.os }}
+      cancel-in-progress: true
+    needs: native-assets
+    if: ${{ inputs.suite == 'desktop' || (inputs.suite == 'full' && inputs.confirm_full_matrix) }}
+    name: Desktop application (${{ matrix.os }})
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.suite == 'full' && '["ubuntu-24.04","windows-latest","macos-latest"]' || format('["{0}"]', inputs.os)) }}
+    runs-on: ${{ matrix.os }}
+    env:
+      MAMARK_PREBUILT_SHA: ${{ github.sha }}
+    defaults:
+      run:
+        working-directory: typescript/apps/mamark
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Linux build and native WebDriver dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev webkit2gtk-driver xvfb dbus-x11 at-spi2-core build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev patchelf rpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: ./.github/actions/rust-cache
+        with:
+          family: desktop
+      - uses: ./.github/actions/setup-bun
+      - uses: actions/download-artifact@v4
+        with:
+          name: mamark-native-assets
+          path: .
+      - name: Verify the shared frontend before compiling Rust
+        run: bun scripts/native_frontend.ts
+      - run: cargo test --locked -p mamark-app --all-features
+        working-directory: .
+      - run: cargo clippy --locked -p mamark-app --all-targets --all-features -- -D warnings
+        working-directory: .
+      - run: bun run tauri build --ci --bundles ${{ runner.os == 'Linux' && 'deb,rpm,appimage' || runner.os == 'Windows' && 'nsis,msi' || 'app,dmg' }}
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+      - name: Reject dependency changes during platform build
+        run: git diff --exit-code -- ../../../Cargo.lock ../../../bun.lock
+      - name: Install native driver
+        if: runner.os == 'Linux'
+        run: cargo install tauri-driver --version 2.1.0 --locked
+      - name: Real native preview and export
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        run: dbus-run-session -- xvfb-run -a bun run test:native
+        env:
+          WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: mamark-native-ui-tests
+          path: typescript/apps/mamark/test-results/
+          retention-days: 7
+      - name: Stage desktop installers for download
+        run: cargo xtask release package desktop --root . --platform "${{ runner.os }}" --arch "${{ runner.arch }}" --output "${{ runner.temp }}/mamark-release-assets"
+        working-directory: .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mamark-release-desktop-${{ runner.os }}-${{ runner.arch }}
+          path: ${{ runner.temp }}/mamark-release-assets/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  android:
+    concurrency:
+      group: mamark-android-${{ github.ref }}-${{ inputs.suite }}-${{ inputs.os }}
+      cancel-in-progress: true
+    needs: native-assets
+    if: ${{ github.ref == 'refs/heads/main' && (inputs.suite == 'android' || (inputs.suite == 'full' && inputs.confirm_full_matrix)) }}
+    name: Android debug APK (ARM64 and x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      MAMARK_PREBUILT_SHA: ${{ github.sha }}
+      GRADLE_OPTS: -Dorg.gradle.caching=true
+      NDK_VERSION: 28.0.13004108
+      BUILD_TOOLS_VERSION: 36.0.0
+    defaults:
+      run:
+        working-directory: typescript/apps/mamark
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: ./.github/actions/rust-cache
+        with:
+          family: android-ndk28-api37-debug
+      # Compiling runs the build script of every dependency, so no secret is in this step.
+      - name: Build the signing tool
+        run: cargo build --locked -p xtask
+        working-directory: .
+      - name: Set a unique Android update version
+        run: ../../../target/debug/xtask signing config --output "$RUNNER_TEMP/mamark-android-config.json"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Android SDK and NDK
+        run: |
+          # The application compiles against platform 37, the Tauri and plugin modules against 36.
+          sdkmanager 'platform-tools' 'platforms;android-36' 'platforms;android-37.0' \
+            "build-tools;$BUILD_TOOLS_VERSION" "ndk;$NDK_VERSION"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      # Without an encryption key, the configuration cache and its credentials are never saved.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-cleanup: on-success
+      - uses: ./.github/actions/setup-bun
+      - uses: actions/download-artifact@v4
+        with:
+          name: mamark-native-assets
+          path: .
+      - run: bun scripts/native_frontend.ts
+      - run: bun run android:init --skip-targets-install
+      # Restored only now, so that no step before the build runs with the key on disk.
+      - name: Restore the permanent preview signing identity
+        env:
+          ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+          ANDROID_DEBUG_CERT_SHA256: ${{ vars.ANDROID_DEBUG_CERT_SHA256 }}
+        run: ../../../target/debug/xtask signing restore --keystore "$HOME/.android/debug.keystore"
+      - run: bun run android:build --debug --apk --target aarch64 x86_64 --config "$RUNNER_TEMP/mamark-android-config.json"
+      - name: Reject dependency changes during Android build
+        run: git diff --exit-code -- ../../../Cargo.lock ../../../bun.lock
+      - name: Verify APK signatures, package identity and update version
+        env:
+          ANDROID_DEBUG_CERT_SHA256: ${{ vars.ANDROID_DEBUG_CERT_SHA256 }}
+        run: |
+          ../../../target/debug/xtask signing verify \
+            --apks ../../../rust/apps/mamark-app/gen/android/app/build/outputs/apk \
+            --build-tools "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION" \
+            --config "$RUNNER_TEMP/mamark-android-config.json" \
+            --keystore "$HOME/.android/debug.keystore" \
+            --output "$RUNNER_TEMP/mamark-release-assets"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mamark-release-android
+          path: ${{ runner.temp }}/mamark-release-assets/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Remove runner signing material
+        if: always()
+        run: rm -f "$HOME/.android/debug.keystore" "$RUNNER_TEMP/mamark-android-config.json"
+
+  ios:
+    concurrency:
+      group: mamark-ios-${{ github.ref }}-${{ inputs.suite }}-${{ inputs.os }}
+      cancel-in-progress: true
+    needs: native-assets
+    if: ${{ inputs.suite == 'ios' || (inputs.suite == 'full' && inputs.confirm_full_matrix) }}
+    name: iOS simulator application (ARM64)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      MAMARK_PREBUILT_SHA: ${{ github.sha }}
+    defaults:
+      run:
+        working-directory: typescript/apps/mamark
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: command -v xcodegen || brew install xcodegen
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - uses: ./.github/actions/rust-cache
+        with:
+          family: ios-simulator-arm64
+      - uses: ./.github/actions/setup-bun
+      - uses: actions/download-artifact@v4
+        with:
+          name: mamark-native-assets
+          path: .
+      - run: bun scripts/native_frontend.ts
+      - run: bun run ios:init --skip-targets-install
+      - run: bun run ios:build --debug --target aarch64-sim
+      - name: Reject dependency changes during iOS build
+        run: git diff --exit-code -- ../../../Cargo.lock ../../../bun.lock
+      - name: Package the simulator application
+        run: cargo xtask release package ios --root . --platform macOS --arch "${{ runner.arch }}" --output "$RUNNER_TEMP/mamark-release-assets"
+        working-directory: .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mamark-release-ios-simulator
+          path: ${{ runner.temp }}/mamark-release-assets/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  android-acceptance:
+    concurrency:
+      group: mamark-android-acceptance-${{ github.ref }}-${{ inputs.suite }}-${{ inputs.os }}
+      cancel-in-progress: true
+    if: ${{ (inputs.suite == 'android' && inputs.android_acceptance) || (inputs.suite == 'full' && inputs.confirm_full_matrix) }}
+    name: Android WebView IPC regression (API 35)
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: typescript/apps/mamark
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: ./.github/actions/setup-bun
+      - uses: actions/download-artifact@v4
+        with:
+          name: mamark-release-android
+          path: android-artifacts
+      - name: Enable emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exercise the actual Android APK and Rust bridge
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-metrics
+          script: cd typescript/apps/mamark && bun scripts/smoke_android.ts ../../../android-artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mamark-android-acceptance
+          path: typescript/apps/mamark/test-results/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Release
+    needs: [source, rust, web, native-assets, desktop, android, ios, android-acceptance]
+    if: >-
+      ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && inputs.publish_release
+          && contains(needs.*.result, 'success')
+          && !contains(needs.*.result, 'failure')
+          && !contains(needs.*.result, 'cancelled') }}
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/release.yml
+    with:
+      source_run_id: ${{ format('{0}', github.run_id) }}
+      validation_results: ${{ toJSON(needs) }}
