@@ -28,6 +28,8 @@ export default defineConfig(({ mode }) => ({
         globPatterns: ['**/*.{html,js,css,wasm,svg,png,webmanifest}'],
         maximumFileSizeToCacheInBytes: MAX_PRECACHED_FILE_BYTES,
         cleanupOutdatedCaches: true, clientsClaim: true, skipWaiting: false,
+        // The site has no routes: an address it has no copy of is left to the server that hosts it.
+        navigateFallback: null,
         // Never cache documents, blobs, keys or requests outside the static app.
         runtimeCaching: [],
       },
