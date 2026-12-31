@@ -6,6 +6,7 @@ It is an early implementation: do not rely on it alone to control the disclosure
 ## What it does and does not guarantee
 
 - The applications send no image to a server and collect no usage data.
+- The host of the web application sees the visit, never the image, the text or the secret key.
 - The secret is not written in the image, only a tag derived from it.
 - The marks deter opportunistic reuse.
 - They are not guaranteed to survive cropping, face replacement, heavy compression, cloning or AI repainting.
