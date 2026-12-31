@@ -1,0 +1,38 @@
+[package]
+name = "xtask"
+description = "Signing, release and acceptance tooling of the Mamark repository"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+base64.workspace = true
+clap.workspace = true
+ctrlc.workspace = true
+dunce.workspace = true
+flate2.workspace = true
+hex.workspace = true
+jiff.workspace = true
+libloading.workspace = true
+mamark-core.workspace = true
+mamark-request.workspace = true
+png.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+soft-canonicalize.workspace = true
+tar.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+walkdir.workspace = true
+zip.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+same-file.workspace = true
