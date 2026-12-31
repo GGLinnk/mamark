@@ -48,7 +48,8 @@ The site is deployed only when all of this succeeded, by a job that builds nothi
 
 The repository needs one setting: under **Settings**, **Pages**, set the source to **GitHub Actions**.
 
-A returning visitor keeps the version they have until every tab of the site is closed, then gets the new one.
+For a returning visitor, the first visit after a publication still shows the former version.  
+The new one is fetched during that visit, and shown once every tab of the site was closed and it is opened again.
 
 ## Dependency lockfiles
 
