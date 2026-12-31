@@ -1,0 +1,29 @@
+{
+  "name": "mamark",
+  "private": true,
+  "packageManager": "bun@1.4.4",
+  "workspaces": ["typescript/apps/*"],
+  "scripts": {
+    "dev": "cd typescript/apps/mamark && bun run dev",
+    "build": "cd typescript/apps/mamark && bun run build",
+    "build:wasm": "cd typescript/apps/mamark && bun run build:wasm",
+    "preview": "cd typescript/apps/mamark && bun run preview",
+    "check": "cd typescript/apps/mamark && bun run check",
+    "test": "cd typescript/apps/mamark && bun run test",
+    "test:wasm": "cd typescript/apps/mamark && bun run test:wasm",
+    "test:e2e": "cd typescript/apps/mamark && bun run test:e2e",
+    "test:native": "cd typescript/apps/mamark && bun run test:native",
+    "browsers:install": "cd typescript/apps/mamark && bun run browsers:install",
+    "icons": "cd typescript/apps/mamark && bun run icons",
+    "tauri": "cd typescript/apps/mamark && bun run tauri",
+    "android:init": "cd typescript/apps/mamark && bun run android:init",
+    "android:dev": "cd typescript/apps/mamark && bun run android:dev",
+    "android:build": "cd typescript/apps/mamark && bun run android:build",
+    "ios:init": "cd typescript/apps/mamark && bun run ios:init",
+    "ios:dev": "cd typescript/apps/mamark && bun run ios:dev",
+    "ios:build": "cd typescript/apps/mamark && bun run ios:build"
+  },
+  "patchedDependencies": {
+    "@scure/base@2.4.0": "patches/@scure%2Fbase@2.4.0.patch"
+  }
+}

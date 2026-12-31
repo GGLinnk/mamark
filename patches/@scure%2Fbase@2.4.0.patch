@@ -1,0 +1,11 @@
+diff --git a/index.js b/index.js
+index 6b4645f22b8f115cd14ae3882899afa88fd8f6e7..bb5980918b11dc446b8eededdab0cf53ee28922f 100644
+--- a/index.js
++++ b/index.js
+@@ -1,5 +1,5 @@
+ /*! scure-base - MIT License (c) 2022 Paul Miller (paulmillr.com) */
+-// Freeze the result of a thunk. `/* @__PURE__ */ freeze(() => expr)` keeps the whole
++// Freeze the result of a thunk. A PURE annotation on `freeze(() => expr)` keeps the whole
+ // initializer tree-shakable: the annotated call's only argument is a function literal,
+ // so bundlers drop everything (inner chain()/alphabet() calls included) when unused.
+ const freeze = (fn) => Object.freeze(fn());

@@ -1,0 +1,3 @@
+# Bun is the runtime of every tool a script started from the root runs, as in the interface folder.
+[run]
+bun = true
