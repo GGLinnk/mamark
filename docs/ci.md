@@ -37,6 +37,19 @@ Expired or missing files, failed jobs and mixed commits are refused.
 The tag, checksums and commit of a release are those of its build.  
 A published file is never replaced.
 
+## Publish the web application
+
+Run **Publish the web application** on `main` to put it at <https://gglinnk.github.io/mamark/>.  
+A run on another branch publishes nothing.
+
+It runs the build and tests of the `web` suite, from the same workflow file.  
+It then tests the site of the web archive, licence included, served below `/mamark/`.  
+The site is deployed only when all of this succeeded, by a job that builds nothing.
+
+The repository needs one setting: under **Settings**, **Pages**, set the source to **GitHub Actions**.
+
+A returning visitor keeps the version they have until every tab of the site is closed, then gets the new one.
+
 ## Dependency lockfiles
 
 **Refresh dependency lockfiles** resolves both lockfiles from `main` and uploads them as an artifact.  

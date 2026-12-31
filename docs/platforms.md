@@ -9,7 +9,7 @@ A job is not evidence that the target works: each commit has the evidence of its
 | Command line | Windows x64, Linux x64, macOS ARM64 | Mark, preview, verify and pipes |
 | C library | Windows, Linux and macOS libraries | Foreign calls, memory ownership, preview |
 | JavaScript package | WebAssembly with TypeScript types | Engine and browser tests |
-| Web application | Chromium, Firefox, WebKit, mobile viewport | Import, preview, export, verify; offline shell in Chromium |
+| Web application | Chromium, Firefox, WebKit, mobile viewport | Import, preview, export, verify; offline processing and updates below a sub-path |
 | Desktop | NSIS, MSI, DEB, RPM, AppImage, app, DMG | Packaging, and a test of the running application on Linux |
 | Android | ARM64 and x86_64 debug APK | Emulator test of the installed APK |
 | iOS | ARM64 simulator | Build only |

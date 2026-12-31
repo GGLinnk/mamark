@@ -111,6 +111,17 @@ The WebAssembly package is written to `typescript/apps/mamark/src/lib/wasm/pkg`.
 The web application is static files to host.  
 It has no single-file build.
 
+Its addresses are relative, so it can be hosted below any path.  
+To try the production build below the path of the [published site](ci.md#publish-the-web-application):
+
+```sh
+bun run preview --base /mamark/
+```
+
+Unlike GitHub Pages, this server answers an unknown address with the application.  
+`bun run test:e2e tests/pages` checks the build as GitHub Pages serves it, in each browser of the tests.  
+`MAMARK_SITE` names another folder to check, by its absolute path.
+
 ## Tests
 
 ```sh

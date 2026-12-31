@@ -3,6 +3,8 @@
 Mamark marks copies of sensitive images, such as an identity document, with the name of whoever receives them.  
 Your images stay on your device.
 
+You can use it in your browser at [gglinnk.github.io/mamark](https://gglinnk.github.io/mamark/).
+
 ## What it does
 
 - Prints crossed, multicoloured text across a copy of an image.
