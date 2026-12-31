@@ -18,7 +18,7 @@ export default defineConfig(({ mode }) => ({
       injectRegister: false,
       registerType: 'prompt',
       manifest: {
-        name: 'Mamark', short_name: 'Mamark',
+        name: 'Mamark', short_name: 'Mamark', lang: 'fr',
         description: 'Filigranes locaux pour les copies de documents sensibles',
         start_url: './', scope: './', display: 'standalone',
         background_color: '#0b1019', theme_color: '#0b1019',
