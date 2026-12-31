@@ -1,0 +1,79 @@
+name: Web application
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        # The browsers of the image and the test package share one version.
+        playwright: ['1.65.0']
+    container:
+      image: mcr.microsoft.com/playwright:v${{ matrix.playwright }}-noble
+      options: --ipc=host
+    defaults:
+      run:
+        shell: bash
+        working-directory: typescript/apps/mamark
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install container build prerequisites
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential pkg-config unzip
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+      - uses: ./.github/actions/rust-cache
+        with:
+          family: web
+      - uses: ./.github/actions/setup-bun
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@0.15.1
+          fallback: none
+      - run: cargo clippy --locked -p mamark-wasm --target wasm32-unknown-unknown --all-features -- -D warnings
+        working-directory: .
+      - run: bun run build:wasm
+      - run: bun run check
+      - run: bun run test
+      - run: bun run test:wasm
+      - run: bunx --no-install --bun vite build
+      - name: Check browser image and package agreement
+        run: bun -e 'if (require("@playwright/test/package.json").version !== Bun.env.PLAYWRIGHT_IMAGE) throw new Error("Playwright package must match CI image")'
+        env:
+          PLAYWRIGHT_IMAGE: ${{ matrix.playwright }}
+      - name: Real browser acceptance
+        run: bun run test:e2e
+        env:
+          HOME: /root
+      - name: Reject dependency changes in the mounted checkout
+        run: git -C "$GITHUB_WORKSPACE" -c safe.directory="$GITHUB_WORKSPACE" diff --exit-code -- Cargo.lock bun.lock
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mamark-browser-test-results
+          path: |
+            typescript/apps/mamark/test-results/
+            typescript/apps/mamark/playwright-report/
+          retention-days: 7
+      - name: Package web app and library for download
+        run: cargo xtask release package web --root . --output "$RUNNER_TEMP/mamark-release-assets"
+        working-directory: .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mamark-release-web
+          path: ${{ runner.temp }}/mamark-release-assets/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
