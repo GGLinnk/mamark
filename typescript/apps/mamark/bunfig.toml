@@ -1,0 +1,6 @@
+[run]
+bun = true
+
+[test]
+pathIgnorePatterns = ["tests/**"]
+preload = ["./src/lib/tests/support/compile-runes.ts"]
