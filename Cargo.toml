@@ -1,0 +1,78 @@
+[workspace]
+members = [
+    "rust/crates/mamark-core",
+    "rust/crates/mamark-request",
+    "rust/apps/mamark-cli",
+    "rust/crates/mamark-ffi",
+    "rust/crates/mamark-wasm",
+    "rust/apps/mamark-app",
+    "rust/xtask",
+]
+default-members = [
+    "rust/crates/mamark-core",
+    "rust/crates/mamark-request",
+    "rust/apps/mamark-cli",
+    "rust/crates/mamark-ffi",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.3.0"
+edition = "2024"
+# The minimum supported version follows the latest stable Rust.
+rust-version = "1.101"
+license = "MIT"
+repository = "https://github.com/GGLinnk/mamark"
+
+[workspace.dependencies]
+anyhow = "1"
+base64 = "0.23.1"
+clap = { version = "4", features = ["derive", "env"] }
+# 0.8 compiles C through `alloca`.
+criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
+ctrlc = { version = "3.5", features = ["termination"] }
+dunce = "1"
+flate2 = "1.1"
+hex = "0.4"
+jiff = "1"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
+libloading = "0.9"
+mamark-core = { version = "0.3.0", path = "rust/crates/mamark-core" }
+mamark-request = { version = "0.3.0", path = "rust/crates/mamark-request" }
+png = "0.18"
+regex = "1"
+same-file = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+soft-canonicalize = { version = "0.5.6", features = ["dunce"] }
+tar = { version = "0.4.47", default-features = false }
+tempfile = "3"
+thiserror = "2"
+walkdir = "2"
+zip = { version = "9", default-features = false, features = ["deflate-flate2", "jiff-1"] }
+
+[workspace.lints.rust]
+# A module that has no safe way allows it for itself and states why.
+unsafe_code = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+# Preserve WASM target_features for wasm-bindgen.
+strip = "debuginfo"
+
+# Debug APKs must not run the image hot path without optimization.
+# Keep debug symbols/assertions and the rest of the application debuggable.
+[profile.dev.package.mamark-core]
+opt-level = 3
+
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3
+
+# `cargo xtask` compresses whole application bundles from a debug build.
+[profile.dev.package.miniz_oxide]
+opt-level = 3
