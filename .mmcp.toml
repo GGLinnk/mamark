@@ -1,0 +1,15 @@
+project_uuid = "01a2bd17-a8bc-73d6-85a7-a4381c80afe3"
+project_slug = "mamark"
+project_remote_only = false
+
+[subscriptions]
+no_default_global = false
+auto_detect_languages = false
+languages = []
+groups = [
+    "rust",
+    "svelte",
+    "typescript",
+]
+memories = []
+tags = []

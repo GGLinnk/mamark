@@ -1,0 +1,24 @@
+/target/
+**/node_modules/
+**/dist/
+**/src/lib/wasm/pkg/
+/rust/apps/mamark-app/gen/
+**/test-results/
+**/playwright-report/
+**/.DS_Store
+*.log
+*.jks
+*.keystore
+.env*
+!.env.example
+*.p12
+*.pfx
+/release-input/
+/typescript/apps/mamark/native-assets.json
+# `bun run icons` generates these from typescript/apps/mamark/public/icon.svg.
+# The tracked files are the ones a build on a clean checkout reads.
+/rust/apps/mamark-app/icons/*
+!/rust/apps/mamark-app/icons/32x32.png
+!/rust/apps/mamark-app/icons/128x128.png
+!/rust/apps/mamark-app/icons/icon.png
+!/rust/apps/mamark-app/icons/icon.ico
