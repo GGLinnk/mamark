@@ -5,6 +5,7 @@
 /rust/apps/mamark-app/gen/
 **/test-results/
 **/playwright-report/
+**/.svelte-check/
 **/.DS_Store
 *.log
 *.jks
